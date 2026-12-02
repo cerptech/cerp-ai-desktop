@@ -68,12 +68,6 @@ function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-function errorCode(err: unknown): string | undefined {
-  if (!(err instanceof HttpError)) return undefined
-  const body = err.body as { error?: { code?: string } } | undefined
-  return body?.error?.code
-}
-
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const normalizeText = (s: string | undefined | null) => String(s ?? '').trim().toLowerCase()
 
@@ -94,23 +88,6 @@ function pdfFormData(filePath: string, field: string): FormData {
   const formData = new FormData()
   formData.append(field, new Blob([readFileSync(filePath)], { type: 'application/pdf' }), basename(filePath))
   return formData
-}
-
-/**
- * Código de catálogo para un ítem creado desde una factura. `POST /items` exige
- * `code` y lo quiere único por empresa (contando los borrados, ADR 013), así que
- * se arma con el nombre más un sufijo aleatorio.
- */
-function generateItemCode(name: string): string {
-  const slug = name
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 24)
-  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase()
-  return `FAC-${slug || 'ITEM'}-${suffix}`
 }
 
 const objectId = (label: string) => z.string().regex(/^[a-f0-9]{24}$/i, `${label} debe ser un ID de CERP (24 caracteres hex)`)
@@ -612,26 +589,23 @@ export function createDocumentIntakeTools(httpClient: HttpClient) {
           //    conservador (no crea un subcontratado con un costo no confirmado).
           if (!itemId) {
             const isSubcontracted = resolution?.nature === 'item'
-            const payload = (code: string) => ({
+            // Sin `code`: el core asigna el siguiente de la empresa (MAT-0001 /
+            // IT-0001, RQM-231), contando los borrados (ADR 013).
+            const payload = {
               name,
-              code,
               unit,
               description: rawName || undefined,
               defaultCost: unitCost,
               ...(isSubcontracted
                 ? { nature: 'item', subcontractMode: 'full', costoUnitario: unitCost }
                 : { nature: 'material' }),
-            })
+            }
             try {
-              let created: CatalogItem
-              try {
-                created = await httpClient.post<CatalogItem>('/items', payload(generateItemCode(name)))
-              } catch (err) {
-                if (errorCode(err) !== 'CODE_ALREADY_EXISTS') throw err
-                created = await httpClient.post<CatalogItem>('/items', payload(generateItemCode(name)))
-              }
+              const created = await httpClient.post<CatalogItem>('/items', payload)
               itemId = String(created._id)
-              createdItems.push(`${name} (${isSubcontracted ? 'subcontratado' : 'material'})`)
+              createdItems.push(
+                `${name} (${isSubcontracted ? 'subcontratado' : 'material'}${created.code ? `, código ${created.code}` : ''})`,
+              )
             } catch (err) {
               failedLines.push({ description: name, error: describeError(err) })
               continue

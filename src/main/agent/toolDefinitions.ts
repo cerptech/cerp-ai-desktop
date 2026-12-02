@@ -932,10 +932,15 @@ export const toolSchemas: Record<string, ToolDef> = {
       'Tiene stock, proveedores y precio; NO tiene composicion. ' +
       'NO es lo mismo que una PARTIDA (un trabajo: "muro de ladrillo hueco", "sustitucion de peldaños", cualquier cosa subcontratada): para eso esta create_item. ' +
       'Ante la duda: si se mide en unidades de compra y entra al almacen, es material; si es un trabajo que se presupuesta y se ejecuta, es una partida. ' +
-      'code es OBLIGATORIO y unico por empresa (el backend rechaza el alta sin codigo) — buscar antes con search_materials para no duplicar.',
+      'Buscar antes con search_materials para no duplicar. ' +
+      'code es OPCIONAL: si el usuario da uno, usar ese; si no, NO pedirlo ni inventarlo: omitir code y CERP asigna el siguiente de la empresa (MAT-0001, MAT-0002…). ' +
+      'Al confirmar, decir que el codigo lo asigna CERP; despues de crear, decir el codigo que devuelve la respuesta (code).',
     schema: z.object({
       name: z.string().describe('Nombre del material'),
-      code: z.string().min(1).describe('Codigo unico en la empresa (ej: "CEM-PORT-50"). OBLIGATORIO.'),
+      code: z
+        .string()
+        .optional()
+        .describe('Codigo unico en la empresa. OPCIONAL: solo el que dio el usuario. Sin code, CERP asigna el siguiente (MAT-0001…). NUNCA inventarlo.'),
       unit: z.string().optional().describe('Unidad (kg, m, m2, m3, ml, ud, gl, etc.)'),
       description: z.string().optional().describe('Descripcion detallada (se hereda al presupuesto cuando se usa el material)'),
       classification: z.string().optional().describe('ID de la clasificacion (get_classifications). Para materiales, la de tipo "material_type".'),
@@ -957,7 +962,12 @@ export const toolSchemas: Record<string, ToolDef> = {
     // con una classification de tipo product_type el alta termina del lado de las
     // PARTIDAS, no de los materiales) — y de que lado del catalogo queda una entrada
     // no puede depender de que campos se acordo de mandar el modelo.
-    transformArgs: (args) => ({ ...args, nature: 'material' }),
+    // `code` vacio no viaja: sin codigo, el core asigna el siguiente (RQM-231).
+    transformArgs: (args) => {
+      const { code, ...rest } = args
+      const trimmedCode = typeof code === 'string' ? code.trim() : ''
+      return { ...rest, ...(trimmedCode ? { code: trimmedCode } : {}), nature: 'material' }
+    },
   },
   get_classifications: {
     description: 'Obtiene las clasificaciones de productos de la empresa. Buscar la que tenga type "product_type" — su ID es OBLIGATORIO al crear materiales para que aparezcan en presupuestos.',

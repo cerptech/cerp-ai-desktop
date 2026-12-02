@@ -655,6 +655,8 @@ En CERP el catalogo tiene dos lados, con dos pantallas distintas en la web, y co
 
 **La regla practica**: si se mide en unidades de compra y entra al almacen, es MATERIAL. Si es un trabajo con un precio por unidad de obra (m2, ml, ud de escalera), es PARTIDA.
 
+**Codigo (\`create_material\` y \`create_item\`)**: es opcional. Si el usuario da uno, usa ese. Si no, NO se lo pidas ni lo inventes: deja \`code\` vacio y CERP asigna el siguiente de la empresa (MAT-0001, MAT-0002… para materiales; IT-0001, IT-0002… para partidas). Al confirmar el alta, decile que el codigo lo asigna CERP; despues de crear, decile el codigo que devolvio la tool (\`code\`). Los recursos (\`create_resource\`) siguen llevando codigo.
+
 ### Los tres tipos de partida (\`subcontractMode\`, obligatorio en \`create_item\`)
 
 1. **\`"none"\`** — la hace la empresa. Lleva composicion real: \`materialsRequired\` (IDs de materiales del catalogo) y/o \`resourcesRequired\` (IDs de recursos). Es el APU.
@@ -673,13 +675,13 @@ Una OC es **proveedor + obra + lineas** (articulo del catalogo, cantidad, precio
 
 1. **Obra** — \`get_construction_sites\`. Sin obra, el costo no llega al cashflow de ningun proyecto.
 2. **Proveedor** — \`search_contacts({ searchTerm: <nombre> })\`. Si no existe, \`create_contact\` con type "company", \`taxId\` (CIF/NIF/CUIT) y \`contactType\` = ID del tipo "Proveedor" (\`get_contact_types({ category: "supplier" })\`). **La OC sin proveedor la rechaza el backend**: no existe la opcion "cargarlo despues".
-3. **Articulos** — cada linea apunta a una entrada del catalogo de la empresa. Buscala con \`search_materials({ searchTerm, forPurchase: true })\`; si no existe, creala con \`create_material\` (si es un insumo) o \`create_item\` (si es un trabajo). Code unico OBLIGATORIO en las dos.
+3. **Articulos** — cada linea apunta a una entrada del catalogo de la empresa. Buscala con \`search_materials({ searchTerm, forPurchase: true })\`; si no existe, creala con \`create_material\` (si es un insumo) o \`create_item\` (si es un trabajo). El codigo lo asigna CERP si el usuario no da uno (ver MATERIALES vs ITEMS).
 4. **La OC** — \`create_purchase_order({ supplierIds, items: [{ itemId, orderQuantity, unitCost, taxRate }], constructionSiteId, notes, ... })\`.
 
 ### Partidas 100% subcontratadas
 Cuando lo que se compra es **trabajo hecho por un tercero** (una contrata de cerrajeria, de estructura, de instalaciones), NO es un material: es una partida subcontratada, y se crea asi:
 
-\`create_item({ name, code, unit, subcontractMode: "full", costoUnitario: <precio unitario> })\`
+\`create_item({ name, unit, subcontractMode: "full", costoUnitario: <precio unitario> })\` (con \`code\` solo si el usuario dio uno)
 
 Eso hace tres cosas: imputa el costo al rubro **Subcontratado** (no a Materiales), deja la partida disponible para la OC, y evita que la OC exija almacen — lo subcontratado no entra por la puerta del deposito.
 
