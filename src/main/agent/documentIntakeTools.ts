@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from 'fs'
 import { basename, extname } from 'path'
 import { HttpClient, HttpError } from '../utils/httpClient'
 import { logger } from '../utils/logger'
+import { isCodeRequiredError } from './catalogCode'
 
 /**
  * Tools de CARGA DE DOCUMENTOS: una factura de proveedor, una factura de cliente
@@ -97,9 +98,10 @@ function pdfFormData(filePath: string, field: string): FormData {
 }
 
 /**
- * Código de catálogo para un ítem creado desde una factura. `POST /items` exige
- * `code` y lo quiere único por empresa (contando los borrados, ADR 013), así que
- * se arma con el nombre más un sufijo aleatorio.
+ * Código de respaldo para un ítem creado desde una factura, SOLO para un core
+ * anterior a RQM-231 que todavía exige `code` (`isCodeRequiredError`). Con el
+ * core nuevo el alta va sin código y lo asigna CERP. Único por empresa
+ * (contando los borrados, ADR 013): el nombre más un sufijo aleatorio.
  */
 function generateItemCode(name: string): string {
   const slug = name
@@ -612,26 +614,37 @@ export function createDocumentIntakeTools(httpClient: HttpClient) {
           //    conservador (no crea un subcontratado con un costo no confirmado).
           if (!itemId) {
             const isSubcontracted = resolution?.nature === 'item'
-            const payload = (code: string) => ({
+            // Sin `code`: el core asigna el siguiente de la empresa (MAT-0001 /
+            // IT-0001, RQM-231), contando los borrados (ADR 013).
+            const payload = {
               name,
-              code,
               unit,
               description: rawName || undefined,
               defaultCost: unitCost,
               ...(isSubcontracted
                 ? { nature: 'item', subcontractMode: 'full', costoUnitario: unitCost }
                 : { nature: 'material' }),
-            })
+            }
             try {
               let created: CatalogItem
               try {
-                created = await httpClient.post<CatalogItem>('/items', payload(generateItemCode(name)))
+                created = await httpClient.post<CatalogItem>('/items', payload)
               } catch (err) {
-                if (errorCode(err) !== 'CODE_ALREADY_EXISTS') throw err
-                created = await httpClient.post<CatalogItem>('/items', payload(generateItemCode(name)))
+                // Core anterior a RQM-231: exige código. Un reintento con el
+                // generado de antes (y otro si ese ya estaba tomado).
+                if (!isCodeRequiredError(err)) throw err
+                logger.warn(`POST /items sin code rechazado (core sin RQM-231): reintento con codigo generado para "${name}"`)
+                try {
+                  created = await httpClient.post<CatalogItem>('/items', { ...payload, code: generateItemCode(name) })
+                } catch (retryErr) {
+                  if (errorCode(retryErr) !== 'CODE_ALREADY_EXISTS') throw retryErr
+                  created = await httpClient.post<CatalogItem>('/items', { ...payload, code: generateItemCode(name) })
+                }
               }
               itemId = String(created._id)
-              createdItems.push(`${name} (${isSubcontracted ? 'subcontratado' : 'material'})`)
+              createdItems.push(
+                `${name} (${isSubcontracted ? 'subcontratado' : 'material'}${created.code ? `, código ${created.code}` : ''})`,
+              )
             } catch (err) {
               failedLines.push({ description: name, error: describeError(err) })
               continue

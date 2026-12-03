@@ -2,6 +2,7 @@ import { tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { HttpClient } from '../utils/httpClient'
 import { logger } from '../utils/logger'
+import { CODE_REQUIRED_INSTRUCTION, isCodeRequiredError } from './catalogCode'
 
 /**
  * Tools de ESCRITURA del CATÁLOGO que no entran en el proxy REST declarativo de
@@ -76,7 +77,10 @@ const ResourceLineSchema = z.object({
 
 const CreateItemSchema = z.object({
   name: z.string().min(1).describe('Nombre de la partida.'),
-  code: z.string().min(1).describe('Codigo unico en la empresa. OBLIGATORIO: el backend rechaza el alta sin codigo.'),
+  code: z
+    .string()
+    .optional()
+    .describe('Codigo unico en la empresa. OPCIONAL: solo el que dio el usuario. Sin code, CERP asigna el siguiente (IT-0001…). NUNCA inventarlo.'),
   unit: z.string().optional().describe('Unidad de medida de la partida (m2, ml, ud, kg...).'),
   description: z.string().optional().describe('Descripcion tecnica. Se hereda al presupuesto cada vez que se usa la partida.'),
   classification: z.string().optional().describe('ID de la clasificacion (get_classifications, tipo "product_type").'),
@@ -214,7 +218,9 @@ export function createCatalogTools(httpClient: HttpClient) {
       'subcontractMode es OBLIGATORIO y define el tipo de partida: "none" (la hace la empresa, lleva composicion), "labor_only" (la mano de obra la pone un tercero) o ' +
       '"full" (100% subcontratada: se compra hecha, no lleva composicion y su costo va entero al rubro Subcontratado). ' +
       'Para los modos "none" y "labor_only" hay que mandar la composicion real (materialsRequired / resourcesRequired) con IDs del catalogo: una partida sin composicion es un item vacio que despues nadie puede costear. ' +
-      'El desglose de costos lo calcula el backend a partir de la composicion; no se manda a mano.',
+      'El desglose de costos lo calcula el backend a partir de la composicion; no se manda a mano. ' +
+      'code es OPCIONAL: si el usuario da uno, usar ese; si no, NO pedirlo ni inventarlo: omitir code y CERP asigna el siguiente de la empresa (IT-0001, IT-0002…). ' +
+      'Al confirmar, decir que el codigo lo asigna CERP; despues de crear, decir el codigo que devuelve la respuesta (code).',
     CreateItemSchema as any,
     async (args: Record<string, unknown>) => {
       try {
@@ -307,9 +313,11 @@ export function createCatalogTools(httpClient: HttpClient) {
           })
         }
 
+        // Sin codigo, `code` no viaja: el core asigna el siguiente (IT-0001…, RQM-231).
+        const requestedCode = parsed.code?.trim() || undefined
         const body: Record<string, unknown> = {
           name: parsed.name,
-          code: parsed.code,
+          ...(requestedCode ? { code: requestedCode } : {}),
           unit: parsed.unit,
           description: parsed.description,
           classification: parsed.classification,
@@ -343,9 +351,17 @@ export function createCatalogTools(httpClient: HttpClient) {
         }
 
         const text = JSON.stringify(resultado, null, 2)
-        logger.info(`create_item OK: ${parsed.code} → ${text.substring(0, 200)}`)
+        logger.info(`create_item OK: ${created?.code ?? '(sin codigo)'} → ${text.substring(0, 200)}`)
         return { content: [{ type: 'text' as const, text }] }
       } catch (err) {
+        // Core anterior a RQM-231: todavía exige código (ver catalogCode.ts).
+        if (isCodeRequiredError(err)) {
+          logger.warn('create_item sin code rechazado: el core todavia exige codigo (sin RQM-231)')
+          return {
+            content: [{ type: 'text' as const, text: JSON.stringify({ error: CODE_REQUIRED_INSTRUCTION, codeRequired: true }) }],
+            isError: true,
+          }
+        }
         const message = err instanceof Error ? err.message : String(err)
         logger.error(`create_item FAILED: ${message}`)
         return { content: [{ type: 'text' as const, text: JSON.stringify({ error: message }) }], isError: true }

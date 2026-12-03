@@ -21,6 +21,7 @@ import { notifyUser } from './desktopNotifier'
 import { emitHtmlCanvasEvent } from './htmlCanvasBridge'
 import { guardWritesInPlanMode } from './planModeGuard'
 import { createBudgetMathTools } from './budgetMathTools'
+import { CODE_REQUIRED_INSTRUCTION, isCodeRequiredError } from './catalogCode'
 
 // ── create_tasks_batch: chunking + claves idempotentes ───────────────────────
 
@@ -551,6 +552,15 @@ export function createCerpMcpServer(httpClient: HttpClient, companyId: string | 
           logger.info(`MCP ${name} OK: ${text.substring(0, 200)}`)
           return { content: [{ type: 'text' as const, text }] }
         } catch (err) {
+          // create_material sin code contra un core anterior a RQM-231, que
+          // todavía exige código: instrucción explícita para el modelo.
+          if (name === 'create_material' && isCodeRequiredError(err)) {
+            logger.warn('MCP create_material sin code rechazado: el core todavia exige codigo (sin RQM-231)')
+            return {
+              content: [{ type: 'text' as const, text: JSON.stringify({ error: CODE_REQUIRED_INSTRUCTION, codeRequired: true }) }],
+              isError: true,
+            }
+          }
           const message = err instanceof Error ? err.message : String(err)
           logger.error(`MCP ${name} FAILED: ${message}`)
           return { content: [{ type: 'text' as const, text: JSON.stringify({ error: message }) }], isError: true }
