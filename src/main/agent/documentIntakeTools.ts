@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from 'fs'
 import { basename, extname } from 'path'
 import { HttpClient, HttpError } from '../utils/httpClient'
 import { logger } from '../utils/logger'
+import { isCodeRequiredError } from './catalogCode'
 
 /**
  * Tools de CARGA DE DOCUMENTOS: una factura de proveedor, una factura de cliente
@@ -68,6 +69,12 @@ function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+function errorCode(err: unknown): string | undefined {
+  if (!(err instanceof HttpError)) return undefined
+  const body = err.body as { error?: { code?: string } } | undefined
+  return body?.error?.code
+}
+
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const normalizeText = (s: string | undefined | null) => String(s ?? '').trim().toLowerCase()
 
@@ -88,6 +95,24 @@ function pdfFormData(filePath: string, field: string): FormData {
   const formData = new FormData()
   formData.append(field, new Blob([readFileSync(filePath)], { type: 'application/pdf' }), basename(filePath))
   return formData
+}
+
+/**
+ * Código de respaldo para un ítem creado desde una factura, SOLO para un core
+ * anterior a RQM-231 que todavía exige `code` (`isCodeRequiredError`). Con el
+ * core nuevo el alta va sin código y lo asigna CERP. Único por empresa
+ * (contando los borrados, ADR 013): el nombre más un sufijo aleatorio.
+ */
+function generateItemCode(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase()
+  return `FAC-${slug || 'ITEM'}-${suffix}`
 }
 
 const objectId = (label: string) => z.string().regex(/^[a-f0-9]{24}$/i, `${label} debe ser un ID de CERP (24 caracteres hex)`)
@@ -601,7 +626,21 @@ export function createDocumentIntakeTools(httpClient: HttpClient) {
                 : { nature: 'material' }),
             }
             try {
-              const created = await httpClient.post<CatalogItem>('/items', payload)
+              let created: CatalogItem
+              try {
+                created = await httpClient.post<CatalogItem>('/items', payload)
+              } catch (err) {
+                // Core anterior a RQM-231: exige código. Un reintento con el
+                // generado de antes (y otro si ese ya estaba tomado).
+                if (!isCodeRequiredError(err)) throw err
+                logger.warn(`POST /items sin code rechazado (core sin RQM-231): reintento con codigo generado para "${name}"`)
+                try {
+                  created = await httpClient.post<CatalogItem>('/items', { ...payload, code: generateItemCode(name) })
+                } catch (retryErr) {
+                  if (errorCode(retryErr) !== 'CODE_ALREADY_EXISTS') throw retryErr
+                  created = await httpClient.post<CatalogItem>('/items', { ...payload, code: generateItemCode(name) })
+                }
+              }
               itemId = String(created._id)
               createdItems.push(
                 `${name} (${isSubcontracted ? 'subcontratado' : 'material'}${created.code ? `, código ${created.code}` : ''})`,

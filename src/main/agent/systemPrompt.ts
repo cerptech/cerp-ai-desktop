@@ -655,7 +655,7 @@ En CERP el catalogo tiene dos lados, con dos pantallas distintas en la web, y co
 
 **La regla practica**: si se mide en unidades de compra y entra al almacen, es MATERIAL. Si es un trabajo con un precio por unidad de obra (m2, ml, ud de escalera), es PARTIDA.
 
-**Codigo (\`create_material\` y \`create_item\`)**: es opcional. Si el usuario da uno, usa ese. Si no, NO se lo pidas ni lo inventes: deja \`code\` vacio y CERP asigna el siguiente de la empresa (MAT-0001, MAT-0002… para materiales; IT-0001, IT-0002… para partidas). Al confirmar el alta, decile que el codigo lo asigna CERP; despues de crear, decile el codigo que devolvio la tool (\`code\`). Los recursos (\`create_resource\`) siguen llevando codigo.
+**Codigo (\`create_material\` y \`create_item\`)**: es opcional. Si el usuario da uno, usa ese. Si no, NO se lo pidas ni lo inventes: deja \`code\` vacio y CERP asigna el siguiente de la empresa (MAT-0001, MAT-0002… para materiales; IT-0001, IT-0002… para partidas). Al confirmar el alta, decile que el codigo lo asigna CERP; despues de crear, decile el codigo que devolvio la tool (\`code\`). Los recursos (\`create_resource\`) siguen llevando codigo. Si la tool responde con \`codeRequired: true\` (ese CERP todavia exige codigo), pedile el codigo al usuario o propone uno siguiendo el formato de los codigos de la empresa (los que devuelve \`search_materials\`), confirmalo y volve a llamar con \`code\`.
 
 ### Los tres tipos de partida (\`subcontractMode\`, obligatorio en \`create_item\`)
 

@@ -2,6 +2,7 @@ import { tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { HttpClient } from '../utils/httpClient'
 import { logger } from '../utils/logger'
+import { CODE_REQUIRED_INSTRUCTION, isCodeRequiredError } from './catalogCode'
 
 /**
  * Tools de ESCRITURA del CATÁLOGO que no entran en el proxy REST declarativo de
@@ -353,6 +354,14 @@ export function createCatalogTools(httpClient: HttpClient) {
         logger.info(`create_item OK: ${created?.code ?? '(sin codigo)'} → ${text.substring(0, 200)}`)
         return { content: [{ type: 'text' as const, text }] }
       } catch (err) {
+        // Core anterior a RQM-231: todavía exige código (ver catalogCode.ts).
+        if (isCodeRequiredError(err)) {
+          logger.warn('create_item sin code rechazado: el core todavia exige codigo (sin RQM-231)')
+          return {
+            content: [{ type: 'text' as const, text: JSON.stringify({ error: CODE_REQUIRED_INSTRUCTION, codeRequired: true }) }],
+            isError: true,
+          }
+        }
         const message = err instanceof Error ? err.message : String(err)
         logger.error(`create_item FAILED: ${message}`)
         return { content: [{ type: 'text' as const, text: JSON.stringify({ error: message }) }], isError: true }
