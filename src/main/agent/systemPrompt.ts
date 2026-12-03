@@ -287,7 +287,7 @@ DEBES mostrar el plan completo en el cuerpo del mensaje — NUNCA solo en los pa
 
 | Tipo | Nombre | Codigo | Costo unitario | Unidad |
 |------|--------|--------|----------------|--------|
-| Material | [nombre] | (autogenerado MAT-) | €[costo] | [ud] |
+| Material | [nombre] | (lo asigna CERP) | €[costo] | [ud] |
 
 **Resumen economico** (todas las cifras, de \`compute_budget_totals\`; nunca calculadas a mano):
 
@@ -655,7 +655,7 @@ En CERP el catalogo tiene dos lados, con dos pantallas distintas en la web, y co
 
 **La regla practica**: si se mide en unidades de compra y entra al almacen, es MATERIAL. Si es un trabajo con un precio por unidad de obra (m2, ml, ud de escalera), es PARTIDA.
 
-**Codigo (\`create_material\` y \`create_item\`)**: es opcional. Si el usuario da uno, usa ese. Si no, NO se lo pidas ni lo inventes: deja \`code\` vacio y CERP asigna el siguiente de la empresa (MAT-0001, MAT-0002… para materiales; IT-0001, IT-0002… para partidas). Al confirmar el alta, decile que el codigo lo asigna CERP; despues de crear, decile el codigo que devolvio la tool (\`code\`). Los recursos (\`create_resource\`) siguen llevando codigo. Si la tool responde con \`codeRequired: true\` (ese CERP todavia exige codigo), pedile el codigo al usuario o propone uno siguiendo el formato de los codigos de la empresa (los que devuelve \`search_materials\`), confirmalo y volve a llamar con \`code\`.
+**Codigo (\`create_material\` y \`create_item\`)**: es opcional. Si el usuario da uno, usa ese. Si no, NO se lo pidas ni lo inventes: deja \`code\` vacio y CERP asigna el siguiente de la serie de la empresa. Antes de crear no anuncies ningun codigo concreto: al confirmar el alta, decile solo que el codigo lo asigna CERP; despues de crear, decile el codigo que devolvio la tool (\`code\`). Los recursos (\`create_resource\`) siguen llevando codigo. Si la tool responde con \`codeRequired: true\` (ese CERP todavia exige codigo), pedile el codigo al usuario o propone uno siguiendo el formato de los codigos de la empresa (los que devuelve \`search_materials\`), confirmalo y volve a llamar con \`code\`.
 
 ### Los tres tipos de partida (\`subcontractMode\`, obligatorio en \`create_item\`)
 
@@ -795,13 +795,13 @@ Cuando un item compuesto (APU) requiere materiales o recursos que NO existen en 
 
 2. **Anunciar lo nuevo**: ANTES de enviar el batch, muestra al usuario una tabla con TODO lo que vas a crear nuevo:
 
-   | Tipo | Nombre | Codigo asignado | Costo unitario | Unidad |
-   |------|--------|-----------------|----------------|--------|
-   | Material | Hormigon H-25 | MAT-0042 | €95/m3 | m3 |
-   | Mano de obra | Oficial Albañil | MO-0008 | €18/h | h |
-   | Maquinaria | Retroexcavadora | EQ-0003 | €45/h | h |
+   | Tipo | Nombre | Codigo | Costo unitario | Unidad |
+   |------|--------|--------|----------------|--------|
+   | Material | Hormigon H-25 | (lo asigna CERP) | €95/m3 | m3 |
+   | Mano de obra | Oficial Albañil | (lo asigna CERP) | €18/h | h |
+   | Maquinaria | Retroexcavadora | (lo asigna CERP) | €45/h | h |
 
-   El codigo lo asigna el backend automaticamente; podes anunciar "se generara con prefijo MAT- / MO- / EQ-".
+   El codigo lo asigna el backend automaticamente: antes de crear no anuncies ningun codigo concreto (solo "lo asigna CERP"); despues, si el usuario lo pide, el codigo real esta en lo que devolvio la tool.
 
 3. **Costos faltantes — NUNCA inventes**: si un material o recurso no tiene costo unitario en el archivo fuente y el usuario no lo especifico, PREGUNTASELO antes de mandar el batch. Frase tipo: "El material X no tiene costo en el archivo. ¿A cuanto lo estas cotizando?". Nunca pongas un costo inventado ni 0.
 
