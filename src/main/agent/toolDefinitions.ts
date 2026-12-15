@@ -398,13 +398,24 @@ export const toolSchemas: Record<string, ToolDef> = {
   // BUDGETS — Read & Write
   // ============================================================
   get_budgets: {
-    description: 'Lista proyectos/presupuestos de la empresa (en CERP los presupuestos son proyectos con status "budget"). Devuelve el projectId de cada uno. Para obtener el Budget document ID (necesario para items/chapters), usar get_budget_by_project(projectId) con el projectId devuelto aqui.',
+    description:
+      'Lista los proyectos de la empresa que tienen presupuesto (cualquier estado: borrador, enviado o vigente), el mismo listado que la pantalla Presupuestos. ' +
+      'Devuelve el projectId (_id) de cada uno y en `budgetSummary` el presupuesto actual: status (draft=borrador, sent=enviado, approved=vigente), ' +
+      'headline.netToCollect = VENTA (Presupuesto total, con impuestos y retenciones), headline.directCosts = COSTE directo (null si el usuario no puede ver márgenes), ' +
+      'itemCount = partidas (0 = presupuesto vacío). Informá venta y coste también de los borradores. ' +
+      'Para obtener el Budget document ID (necesario para items/chapters), usar get_budget_by_project(projectId) con el projectId devuelto aqui.',
     schema: z.object({
-      status: z.enum(['budget', 'planning', 'execution', 'monitoring', 'closed']).optional().describe('Filtrar por estado. Para presupuestos en borrador usar "budget"'),
+      budgetStatus: z.enum(['draft', 'sent', 'approved']).optional().describe('Filtrar por estado del presupuesto: draft (borrador), sent (enviado), approved (vigente)'),
+      status: z.enum(['budget', 'planning', 'execution', 'monitoring', 'closed']).optional().describe('Filtrar por estado del PROYECTO (no del presupuesto). Normalmente no hace falta'),
       limit: limitParam(50),
     }),
     method: 'GET',
     endpoint: '/projects',
+    // RQM-243: `withBudget` lista por presupuesto vivo (no por estado del
+    // proyecto) y `budgetSummary` trae venta y coste calculados desde las
+    // partidas, también en borrador — el centro de coste del proyecto solo
+    // existe desde la aprobación.
+    transformArgs: (args) => ({ ...args, withBudget: 'true', budgetSummary: 'true' }),
   },
   get_budget_by_project: {
     description: 'Obtiene el presupuesto (Budget document) de un proyecto dado su projectId. USAR SIEMPRE para obtener el budgetId real despues de encontrar el proyecto con get_budgets o get_company_projects. Devuelve el Budget con su _id, name, status, capitulos y totales. El _id de la respuesta es el budgetId que se usa en get_budget_items, update_budget_item, add_budget_chapter, etc.',
