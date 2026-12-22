@@ -180,6 +180,7 @@ export async function fetchApiKey(httpClient: HttpClient, opts?: { skipAuthRetry
       maxBudgetUsdTurbo?: number
       spanishVariant?: unknown
       aiLanguage?: unknown
+      companyInstructions?: unknown
     }>('POST', '/desktop/api-key', undefined, opts?.skipAuthRetry === true)
 
     logger.info(`API key response: hasKey=${!!response.apiKey}, companyId=${response.companyId}, userId=${response.userId}, model=${response.model}, tier=${response.modelPolicy?.tier ?? '-'}`)
@@ -211,6 +212,11 @@ export async function fetchApiKey(httpClient: HttpClient, opts?: { skipAuthRetry
       aiLanguage:
         response.aiLanguage === 'es' || response.aiLanguage === 'es-419' || response.aiLanguage === 'en'
           ? response.aiLanguage
+          : undefined,
+      // Reglas de la empresa (RQM-246): solo texto, con el mismo tope que el core.
+      companyInstructions:
+        typeof response.companyInstructions === 'string'
+          ? response.companyInstructions.trim().slice(0, 4000) || undefined
           : undefined,
     }
     cachedConfigAt = Date.now()
@@ -317,6 +323,11 @@ export function getSpanishVariant(): DesktopConfig['spanishVariant'] {
  */
 export function getAiLanguage(): DesktopConfig['aiLanguage'] {
   return cachedConfig?.aiLanguage ?? cachedConfig?.spanishVariant
+}
+
+/** Reglas permanentes de la empresa (RQM-246), si el backend las informó. */
+export function getCompanyInstructions(): string | undefined {
+  return cachedConfig?.companyInstructions
 }
 
 /** true si no hay config o pasó el TTL: hay que volver a pedirla al backend. */

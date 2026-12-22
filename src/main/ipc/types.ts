@@ -180,6 +180,8 @@ export interface DesktopConfig {
   spanishVariant?: 'es' | 'es-419'
   /** Idioma de CERP IA (25-11): `en` si la persona eligió inglés en su perfil; manda sobre `spanishVariant`. */
   aiLanguage?: 'es' | 'es-419' | 'en'
+  /** Reglas permanentes de la empresa (RQM-246), escritas en Ajustes del ERP. Ausente = sin reglas. */
+  companyInstructions?: string
 }
 
 // ── ask_user_question tool types ──
