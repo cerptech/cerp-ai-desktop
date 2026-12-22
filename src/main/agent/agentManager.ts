@@ -1397,7 +1397,7 @@ function spanishVariantBlock(): string {
  */
 function companyInstructionsBlock(): string {
   const rules = getCompanyInstructions()
-    ?.replace(/<(?=[\s/]*reglas_)/gi, '')
+    ?.replace(/<(?=[<\s/]*reglas_)/gi, '')
     .trim()
   if (!rules) return ''
   return (
