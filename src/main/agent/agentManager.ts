@@ -98,6 +98,8 @@ interface AgentSession {
   // COMPANY_CHANGED), el turno en curso se detiene y el próximo mensaje reinicia
   // la sesión con la empresa nueva — nunca sigue escribiendo con la vieja.
   companyId: string | null
+  /** Reglas de la empresa con las que arrancó (RQM-246): si cambian, la sesión se reinicia. */
+  companyInstructions: string | undefined
   processingTurn: boolean
   // Registro de delegaciones activas: Agent/Task tool_use_id → agentName. Por-sesión
   // para que los eventos internos de subagentes resuelvan el nombre correcto.
@@ -491,7 +493,7 @@ export async function runAgent(
   // of concurrency.
   // La empresa también: tras un 409 COMPANY_CHANGED la config ya trae la nueva (o
   // quedó vacía si el refetch falló, y startSession la vuelve a pedir).
-  if (session && (cwd !== session.cwd || contextId !== session.contextId || model !== session.model || powerful !== session.powerful || getCompanyId() !== session.companyId)) {
+  if (session && (cwd !== session.cwd || contextId !== session.contextId || model !== session.model || powerful !== session.powerful || getCompanyId() !== session.companyId || getCompanyInstructions() !== session.companyInstructions)) {
     logger.info(`Session options changed, restarting session (${conversationId})`)
     closeSession(conversationId, { keepReservation: true, restart: true })
     session = undefined
@@ -793,6 +795,7 @@ async function startSession(
     model,
     powerful,
     companyId,
+    companyInstructions: getCompanyInstructions(),
     processingTurn: false,
     activeDelegations: new Map(),
     heartbeat: null,
@@ -1394,7 +1397,7 @@ function spanishVariantBlock(): string {
  */
 function companyInstructionsBlock(): string {
   const rules = getCompanyInstructions()
-    ?.replace(/<\s*\/?\s*reglas_empresa\s*>/gi, '')
+    ?.replace(/<(?=[\s/]*reglas_)/gi, '')
     .trim()
   if (!rules) return ''
   return (
