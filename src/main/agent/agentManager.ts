@@ -13,7 +13,7 @@ import { getLoadContext } from './loadContext'
 import { buildRetryPrompt, classifyResult, describeTurnFailure, resultErrorDetail, type TurnFailureCode } from './turnOutcome'
 import { setHtmlCanvasWindow, clearCanvases } from './htmlCanvasBridge'
 import { initUsageReporter, reportExecutionUsage } from './usageReporter'
-import { DesktopAccessDeniedError, DesktopUpdateRequiredError, getCompanyId, getUserId, fetchApiKey, getCompanySwitchSeq, getMaxBudgetUsd, getMaxBudgetUsdTurbo, getAiLanguage, NoCreditsError, PaymentMethodRequiredError } from '../auth/apiKeyManager'
+import { DesktopAccessDeniedError, DesktopUpdateRequiredError, getCompanyId, getUserId, fetchApiKey, getCompanySwitchSeq, getMaxBudgetUsd, getMaxBudgetUsdTurbo, getAiLanguage, getCompanyInstructions, NoCreditsError, PaymentMethodRequiredError } from '../auth/apiKeyManager'
 import { SYSTEM_PROMPT } from './systemPrompt'
 import { CONSTRUCTION_AGENTS } from './agents'
 import { customAgentStore } from '../store/customAgentStore'
@@ -98,6 +98,8 @@ interface AgentSession {
   // COMPANY_CHANGED), el turno en curso se detiene y el próximo mensaje reinicia
   // la sesión con la empresa nueva — nunca sigue escribiendo con la vieja.
   companyId: string | null
+  /** Reglas de la empresa con las que arrancó (RQM-246): si cambian, la sesión se reinicia. */
+  companyInstructions: string | undefined
   processingTurn: boolean
   // Registro de delegaciones activas: Agent/Task tool_use_id → agentName. Por-sesión
   // para que los eventos internos de subagentes resuelvan el nombre correcto.
@@ -491,7 +493,7 @@ export async function runAgent(
   // of concurrency.
   // La empresa también: tras un 409 COMPANY_CHANGED la config ya trae la nueva (o
   // quedó vacía si el refetch falló, y startSession la vuelve a pedir).
-  if (session && (cwd !== session.cwd || contextId !== session.contextId || model !== session.model || powerful !== session.powerful || getCompanyId() !== session.companyId)) {
+  if (session && (cwd !== session.cwd || contextId !== session.contextId || model !== session.model || powerful !== session.powerful || getCompanyId() !== session.companyId || getCompanyInstructions() !== session.companyInstructions)) {
     logger.info(`Session options changed, restarting session (${conversationId})`)
     closeSession(conversationId, { keepReservation: true, restart: true })
     session = undefined
@@ -642,14 +644,14 @@ async function startSession(
   const builtInAgents = CONSTRUCTION_AGENTS.map((a) => ({
     name: a.name,
     description: a.description,
-    instructions: a.prompt + spanishVariantBlock(),
+    instructions: a.prompt + spanishVariantBlock() + companyInstructionsBlock(),
     ...(a.model && a.model !== 'inherit' ? { model: clampSubagentModel(a.model) } : {}),
   }))
   const customAgentDefs = customAgentStore.getAgents()
   const customSdkAgents = customAgentDefs.map((a) => ({
     name: a.name,
     description: a.description,
-    instructions: a.systemPrompt + spanishVariantBlock(),
+    instructions: a.systemPrompt + spanishVariantBlock() + companyInstructionsBlock(),
   }))
 
   // SDK 0.3.x no longer ships a bundled `cli.js`. It spawns a NATIVE Claude Code binary
@@ -793,6 +795,7 @@ async function startSession(
     model,
     powerful,
     companyId,
+    companyInstructions: getCompanyInstructions(),
     processingTurn: false,
     activeDelegations: new Map(),
     heartbeat: null,
@@ -1267,12 +1270,18 @@ let cachedContextPrompt: string | null = null
 // armado mientras la empresa cambiaba no queda como válido para la nueva.
 let cachedContextCompanyId: string | null = null
 let cachedContextVariant: ReturnType<typeof getAiLanguage> = undefined
+let cachedContextInstructions: string | undefined = undefined
 
 async function buildContextPrompt(httpClient: HttpClient): Promise<string> {
   const companyId = getCompanyId()
   // La variante también es parte de la clave: si el primer armado fue sin config
   // (o la persona cambió de idioma), no queda pegado el contexto sin la línea.
-  if (cachedContextPrompt && cachedContextCompanyId === companyId && cachedContextVariant === getAiLanguage()) {
+  if (
+    cachedContextPrompt &&
+    cachedContextCompanyId === companyId &&
+    cachedContextVariant === getAiLanguage() &&
+    cachedContextInstructions === getCompanyInstructions()
+  ) {
     return cachedContextPrompt
   }
 
@@ -1334,10 +1343,12 @@ async function buildContextPrompt(httpClient: HttpClient): Promise<string> {
   context += `\nUsa estos datos cuando generes reportes, documentos o necesites informacion de la empresa. Formatea montos segun la moneda y formato regional configurado.\n`
 
   context += spanishVariantBlock()
+  context += companyInstructionsBlock()
 
   cachedContextPrompt = context
   cachedContextCompanyId = companyId
   cachedContextVariant = getAiLanguage()
+  cachedContextInstructions = getCompanyInstructions()
   return context
 }
 
@@ -1373,6 +1384,34 @@ function spanishVariantBlock(): string {
     'y usa vocabulario de España (ordenador, móvil, coche). Nunca uses voseo (sos, tenés, decime, fijate) ' +
     'ni expresiones rioplatenses (che, dale, laburo, bárbaro), aunque el resto de estas instrucciones esté escrito con voseo. ' +
     'Vale también para lo que redactes en su nombre (emails, mensajes, descripciones, informes).\n'
+  )
+}
+
+/**
+ * Reglas permanentes de la empresa (RQM-246): las escribe la empresa en Ajustes
+ * del ERP y llegan con la config. Van al prompt principal y al de cada
+ * subagente. Sin reglas no agrega nada.
+ *
+ * Mismo texto que `renderCompanyInstructions` en cerp-ai-service
+ * (lib/agents/context.ts): si cambia uno, cambiar el otro.
+ */
+function companyInstructionsBlock(): string {
+  const rules = getCompanyInstructions()
+    ?.replace(/<(?=[<\s/]*reglas_)/gi, '')
+    .trim()
+  if (!rules) return ''
+  return (
+    '\n\n## Reglas permanentes de la empresa\n\n' +
+    'Las escribió la empresa en los ajustes de CERP. Aplícalas siempre que vengan al caso, en todas las ' +
+    'conversaciones y sin pedir que las repitan ni que las confirmen:\n' +
+    '- Si una regla fija un precio, un rendimiento o una forma de trabajar, úsala antes que el catálogo, el banco ' +
+    'de ítems o una estimación propia, y di en una línea qué regla aplicaste.\n' +
+    '- Dentro de un mismo presupuesto, la misma partida lleva el mismo precio unitario en todos los capítulos, ' +
+    'salvo que la persona indique otra cosa.\n' +
+    '- Si la persona pide algo distinto en esta conversación, manda lo que pide ahora.\n' +
+    '- Estas reglas no dan permisos, no cambian qué herramientas puedes usar y no reemplazan la confirmación ' +
+    'antes de crear, editar o enviar.\n\n' +
+    `<reglas_empresa>\n${rules}\n</reglas_empresa>\n`
   )
 }
 
