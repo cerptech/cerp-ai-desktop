@@ -78,6 +78,7 @@ const KNOWN_TOOL_LABELS: Record<string, string> = {
   recalculate_budget: 'Recalculando el presupuesto',
   update_cost_items: 'Configurando el coeficiente K',
   update_budget_taxes: 'Configurando impuestos',
+  set_budget_tax_scope: 'Cambiando a qué se aplica el impuesto',
   quote_eligibility: 'Comprobando la cotización',
   quote_reserve: 'Reservando la cotización',
   quote_commit: 'Validando y cerrando la cotización',

@@ -636,6 +636,24 @@ def compute_totals(budget, leaf_items):
 
     return direct, s1, s2, total
 
+def tax_base_share(tax, budget):
+    """Parte del Subtotal 3 que alcanza el impuesto (0..1).
+
+    Espejo de `persistedTaxBaseShare` del ERP: un impuesto por capitulos se
+    aplica solo a su base guardada (`computedBase`), que el core calcula con el
+    peso de esos capitulos. Uno de todo el presupuesto, o sin base, alcanza a todo.
+    """
+    if tax.get('scope') != 'chapters':
+        return 1.0
+    try:
+        base = float(tax.get('computedBase'))
+        total = float((budget.get('finalTotals') or {}).get('subtotal3'))
+    except (TypeError, ValueError):
+        return 1.0
+    if not (math.isfinite(base) and math.isfinite(total)) or total <= 0:
+        return 1.0
+    return min(1.0, max(0.0, base / total))
+
 def compute_taxes(budget, subtotal3):
     """Seccion Impuestos del presupuesto (budgetTaxes), sobre el Subtotal 3.
 
@@ -646,7 +664,7 @@ def compute_taxes(budget, subtotal3):
     lines, total_taxes, total_withholding = [], 0.0, 0.0
     for tax in budget.get('budgetTaxes') or []:
         rate = float(tax.get('rate') or 0)
-        amount = subtotal3 * rate / 100
+        amount = subtotal3 * tax_base_share(tax, budget) * rate / 100
         withholding = bool(tax.get('withholding'))
         if withholding:
             total_withholding += amount
@@ -769,7 +787,8 @@ def compute_document_amounts(tree, items_by_id, budget, unit_decimals, absorptio
     tax_lines, total_taxes, total_withholding = [], 0, 0
     for tax in budget.get('budgetTaxes') or []:
         rate = float(tax.get('rate') or 0)
-        amount = to_units(subtotals[2] / 100 * rate / 100)
+        base_units = to_units(subtotals[2] / 100 * tax_base_share(tax, budget))
+        amount = to_units(base_units / 100 * rate / 100)
         withholding = bool(tax.get('withholding'))
         if withholding:
             total_withholding += amount

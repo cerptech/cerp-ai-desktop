@@ -21,6 +21,7 @@ import { notifyUser } from './desktopNotifier'
 import { emitHtmlCanvasEvent } from './htmlCanvasBridge'
 import { guardWritesInPlanMode } from './planModeGuard'
 import { createBudgetMathTools } from './budgetMathTools'
+import { createBudgetTaxTools } from './budgetTaxTools'
 import { CODE_REQUIRED_INSTRUCTION, isCodeRequiredError } from './catalogCode'
 
 // ── create_tasks_batch: chunking + claves idempotentes ───────────────────────
@@ -602,6 +603,8 @@ export function createCerpMcpServer(httpClient: HttpClient, companyId: string | 
       ...createBudgetImportTools(httpClient, conversationId),
       // Totales y diferencias por código (caso Cresata): local, sin escritura. AL FINAL (ADR 009).
       ...createBudgetMathTools(),
+      // A qué capítulos se aplica un impuesto del presupuesto: confirma con su tarjeta. AL FINAL (ADR 009).
+      ...createBudgetTaxTools(httpClient, conversationId),
     ]),
   })
 }

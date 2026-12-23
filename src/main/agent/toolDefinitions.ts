@@ -708,7 +708,7 @@ export const toolSchemas: Record<string, ToolDef> = {
     transformArgs: (args) => ({ ...args, type: 'sales' }),
   },
   update_budget_taxes: {
-    description: 'Configura la seccion Impuestos del presupuesto (IVA, otros impuestos y retenciones), que se calcula sobre el Subtotal 3 del Coeficiente K. Reemplaza la lista completa: manda TODOS los impuestos que tiene que tener, incluidos los que ya tenia (budgetTaxes de get_budget_details), o se pierden. Los taxId salen de list_taxes; el nombre y la tasa los pone el catalogo.',
+    description: 'Configura la seccion Impuestos del presupuesto (IVA, otros impuestos y retenciones), que se calcula sobre el Subtotal 3 del Coeficiente K. Reemplaza la lista completa: manda TODOS los impuestos que tiene que tener, incluidos los que ya tenia (budgetTaxes de get_budget_details), o se pierden. Los taxId salen de list_taxes; el nombre y la tasa los pone el catalogo. Conserva a que capitulos se aplica cada impuesto que ya estaba; para cambiar eso, set_budget_tax_scope.',
     schema: z.object({
       budgetId: z.string().describe('ID del presupuesto'),
       taxIds: z.array(z.string()).describe('IDs de impuestos del catalogo (list_taxes). Vacio = sin impuestos'),
