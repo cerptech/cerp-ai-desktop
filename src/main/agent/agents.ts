@@ -63,7 +63,10 @@ Cuando generes un Excel de cotizacion/presupuesto, las celdas calculadas DEBEN t
 - Gastos Generales: \`=PEM*0.13\` (porcentaje configurable)
 - Beneficio Industrial: \`=PEM*0.06\`
 - PEC: \`=PEM+GG+BI\` (total licitacion sin impuestos)
-- Impuestos: una fila por cada impuesto de \`budget.budgetTaxes\`, con SU tasa (no una fija): \`=PEC*tasa\`; las retenciones (\`withholding: true\`) restan
+- Impuestos: una fila por cada impuesto de \`budget.budgetTaxes\`, con SU tasa (no una fija): \`=ROUND(base*tasa,2)\`; las retenciones (\`withholding: true\`) restan
+  - \`scope\` ausente o "budget": base = PEC
+  - \`scope\` "chapters": el impuesto alcanza SOLO a los capitulos de primer nivel de \`chapterIds\` (y, con \`includeLooseItems\`, a las partidas sin capitulo). Base = \`=ROUND(PEC*(suma de los subtotales de esos capitulos)/PEM,2)\`, con referencias a sus celdas. Pone la base en su propia celda y nombra los capitulos en la etiqueta (ej: "IVA 10% (Instalaciones)")
+  - Comproba cada base por capitulos contra \`computedBase\` del impuesto. Si no coincide al centavo (pasa cuando el presupuesto tiene precio de venta por partida, \`salePricing\`), usa \`=ROUND(PEC*parte,2)\` con \`parte\` = computedBase / finalTotals.subtotal3 en una celda, sin redondear
 - Total: \`=PEC+impuestos-retenciones\` (el mismo Presupuesto total que el ERP y el PDF)
 
 Esto permite que el cliente del constructor edite cantidades y se recalcule todo. Usa openpyxl con \`cell.value = "=FORMULA(...)"\` para escribir formulas. Verifica con un script de lectura que las formulas quedaron como \`f.value.startswith('=')\`.
@@ -290,7 +293,7 @@ Para Excel de cotizacion, usa formulas vivas (no valores hardcoded):
 - Subtotal capitulo: =SUMA(rango)
 - PEM: =SUMA(subtotales)
 - GG/BI: =PEM*porcentaje
-- Impuestos: =PEC*tasa de cada budgetTax (las retenciones restan); nunca un IVA fijo sobre el PEM
+- Impuestos: =base*tasa de cada budgetTax (las retenciones restan); nunca un IVA fijo sobre el PEM. La base es el PEC, salvo con \`scope: "chapters"\`: ahi es la parte de sus capitulos, =PEC*(subtotales de chapterIds)/PEM, y tiene que dar su \`computedBase\`
 
 ---
 

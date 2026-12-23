@@ -93,6 +93,8 @@ PDF_LABELS = {
     'subtotal':           {'es': 'Subtotal', 'en': 'Subtotal'},
     'taxesHeading':       {'es': 'Impuestos', 'en': 'Taxes'},
     'withholdingSuffix':  {'es': ' - Retención', 'en': ' - Withholding'},
+    # Impuesto por capítulos: sin la base, el importe parece mal calculado.
+    'taxBaseOn':          {'es': ' sobre {base}', 'en': ' on {base}'},
     'totalBudget':        {'es': 'Presupuesto total', 'en': 'Total Budget'},
 
     'summaryTitle':      {'es': 'Resumen del Presupuesto', 'en': 'Budget Summary'},
@@ -636,6 +638,24 @@ def compute_totals(budget, leaf_items):
 
     return direct, s1, s2, total
 
+def tax_base_share(tax, budget):
+    """Parte del Subtotal 3 que alcanza el impuesto (0..1).
+
+    Espejo de `persistedTaxBaseShare` del ERP: un impuesto por capitulos se
+    aplica solo a su base guardada (`computedBase`), que el core calcula con el
+    peso de esos capitulos. Uno de todo el presupuesto, o sin base, alcanza a todo.
+    """
+    if tax.get('scope') != 'chapters':
+        return 1.0
+    try:
+        base = float(tax.get('computedBase'))
+        total = float((budget.get('finalTotals') or {}).get('subtotal3'))
+    except (TypeError, ValueError):
+        return 1.0
+    if not (math.isfinite(base) and math.isfinite(total)) or total <= 0:
+        return 1.0
+    return min(1.0, max(0.0, base / total))
+
 def compute_taxes(budget, subtotal3):
     """Seccion Impuestos del presupuesto (budgetTaxes), sobre el Subtotal 3.
 
@@ -646,13 +666,14 @@ def compute_taxes(budget, subtotal3):
     lines, total_taxes, total_withholding = [], 0.0, 0.0
     for tax in budget.get('budgetTaxes') or []:
         rate = float(tax.get('rate') or 0)
-        amount = subtotal3 * rate / 100
+        amount = subtotal3 * tax_base_share(tax, budget) * rate / 100
         withholding = bool(tax.get('withholding'))
         if withholding:
             total_withholding += amount
         else:
             total_taxes += amount
         lines.append({'name': tax.get('name', ''), 'rate': rate, 'withholding': withholding,
+                      'base': subtotal3 * tax_base_share(tax, budget) if tax.get('scope') == 'chapters' else None,
                       'amount': -amount if withholding else amount})
     return lines, total_taxes, total_withholding
 
@@ -769,13 +790,15 @@ def compute_document_amounts(tree, items_by_id, budget, unit_decimals, absorptio
     tax_lines, total_taxes, total_withholding = [], 0, 0
     for tax in budget.get('budgetTaxes') or []:
         rate = float(tax.get('rate') or 0)
-        amount = to_units(subtotals[2] / 100 * rate / 100)
+        base_units = to_units(subtotals[2] / 100 * tax_base_share(tax, budget))
+        amount = to_units(base_units / 100 * rate / 100)
         withholding = bool(tax.get('withholding'))
         if withholding:
             total_withholding += amount
         else:
             total_taxes += amount
         tax_lines.append({'name': tax.get('name', ''), 'rate': rate, 'withholding': withholding,
+                          'base': base_units / 100 if tax.get('scope') == 'chapters' else None,
                           'amount': (-amount if withholding else amount) / 100})
 
     return {
@@ -1431,7 +1454,7 @@ class BudgetPDFGen:
         # retenciones y el Total a cobrar, si hay. El último total es el destacado.
         sales = [t for t in self.tax_lines if not t['withholding']]
         withh = [t for t in self.tax_lines if t['withholding']]
-        label_of = lambda t: f"{t['name']} ({t['rate']:g}%)" + (get_label('withholdingSuffix', self.locale) if t['withholding'] else '')
+        label_of = lambda t: f"{t['name']} ({t['rate']:g}%)" + (get_label('withholdingSuffix', self.locale) if t['withholding'] else '') + (get_label('taxBaseOn', self.locale).format(base=fmt_money(t['base'], self.sym)) if t.get('base') is not None else '')
 
         rows = []
         if not self.absorbed:

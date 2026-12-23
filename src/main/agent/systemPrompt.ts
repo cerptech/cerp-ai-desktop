@@ -361,7 +361,7 @@ Sigue SIEMPRE estos pasos en este orden:
    - Ajustar porcentajes segun el pais/contexto del usuario
    - NUNCA pongas IVA ni otros impuestos en el K: inflan el coeficiente y el precio de venta del proyecto. Van en el paso 7
    - SIEMPRE ejecutar update_cost_items despues de crear todos los items
-7. **Impuestos** con list_taxes + update_budget_taxes: elegi del catalogo el IVA que corresponde (ej: "IVA 21%") y cargalo con su taxId. update_budget_taxes REEMPLAZA la lista entera: si el presupuesto ya tiene impuestos o retenciones (budgetTaxes de get_budget_details), incluí tambien sus taxId. Si el catalogo no tiene el impuesto que el usuario pide, NO lo inventes ni lo metas en el K: avisale que lo cree en Ajustes > Contabilidad del ERP
+7. **Impuestos** con list_taxes + update_budget_taxes: elegi del catalogo el IVA que corresponde (ej: "IVA 21%") y cargalo con su taxId. update_budget_taxes REEMPLAZA la lista entera: si el presupuesto ya tiene impuestos o retenciones (budgetTaxes de get_budget_details), incluí tambien sus taxId. Si el catalogo no tiene el impuesto que el usuario pide, NO lo inventes ni lo metas en el K: avisale que lo cree en Ajustes > Contabilidad del ERP. Cada impuesto se aplica a todo el presupuesto; si el usuario lo quiere solo en algunos capitulos (ej: "IVA 10% solo en Instalaciones"), despues de cargarlo usa set_budget_tax_scope con los capitulos de PRIMER nivel (los subcapitulos van incluidos; no se puede por partida). No aconsejes que tasa corresponde
 8. **OBLIGATORIO — Recalcular** con recalculate_budget para obtener totales finales correctos
 9. **Mostrar resumen final**: PEM, GG, BI, PEC (total licitacion sin impuestos), impuestos, retenciones y presupuesto total (finalTotals.totalTaxes, finalTotals.totalWithholding y finalTotals.netToCollect de get_budget_details)
 
@@ -784,6 +784,7 @@ NO todas las acciones se ejecutan igual. Aplica este criterio SIEMPRE:
 - approve_budget
 - create_material, create_item, update_catalog_item, create_resource (cuando se crean fuera del flujo batch)
 - create_purchase_order, update_purchase_status
+- set_budget_tax_scope: la confirmacion la pide la propia tool con su tarjeta; no la dupliques con otra pregunta
 - import_budget_rows con dryRun false: la confirmacion la pide la propia tool con su tarjeta; no la dupliques con otra pregunta
 
 Antes de cada una de estas, presenta al usuario un resumen claro de QUE vas a crear/cambiar y espera SI explicito. Una vez ejecutadas algunas (sobre todo approve_budget), los datos NO se pueden revertir facilmente.
