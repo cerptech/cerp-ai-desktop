@@ -9,10 +9,9 @@ import type { AskUserQuestionItem } from '../ipc/types'
  * A QUÉ CAPÍTULOS SE APLICA UN IMPUESTO DEL PRESUPUESTO (parte C de
  * «Coeficiente K: impuestos por presupuesto o por capítulo»).
  *
- * El core solo tiene «reemplazar la lista entera» (`PUT /budgets/:id/taxes`).
- * Esta tool cambia UN impuesto: relee la lista, manda los demás sin `scope`
- * (así el core conserva el suyo) y el pedido con el alcance nuevo. El modelo no
- * puede perder un impuesto por olvidarlo.
+ * Va por `PUT /budgets/:id/taxes/:taxId/scope`, que toca UN impuesto. No usa
+ * `PUT /budgets/:id/taxes`: ese reemplaza la lista y vuelve a tomar del catálogo
+ * la tasa de todos, un cambio que la tarjeta no mostraría.
  *
  * La confirmación es estructural, como en `budgetImportTools.ts`: la tarjeta la
  * arma este handler con los nombres que devuelve el core y solo «Aplicar» exacto
@@ -39,6 +38,7 @@ interface BudgetTaxDoc {
   taxId?: string | { _id?: string }
   name?: string
   rate?: number
+  withholding?: boolean
   scope?: 'budget' | 'chapters'
   chapterIds?: string[]
   includeLooseItems?: boolean
@@ -144,19 +144,14 @@ export function createBudgetTaxTools(httpClient: HttpClient, conversationId: str
           })
         }
 
-        // Se relee tras la espera: la tarjeta pudo estar abierta un rato y el PUT reemplaza la lista.
+        // Se relee tras la espera: la tarjeta pudo estar abierta un rato.
         const fresh = dataOf<BudgetDoc>(await httpClient.get(`/budgets/${budgetId}`))?.budgetTaxes ?? []
         const key = (row: BudgetTaxDoc | undefined): string =>
-          JSON.stringify([row?.name, row?.rate, row?.scope ?? 'budget', (row?.chapterIds ?? []).map(String).sort(), row?.includeLooseItems === true])
+          JSON.stringify([row?.name, row?.rate, row?.withholding === true, row?.scope ?? 'budget', (row?.chapterIds ?? []).map(String).sort(), row?.includeLooseItems === true])
         if (key(fresh.find((row) => taxIdOf(row) === taxId)) !== key(tax)) {
           return errorResult('El impuesto cambió en el presupuesto mientras se confirmaba: no se aplicó nada. Volvé a leerlo con get_budget_details.')
         }
-        const seen = new Set<string>()
-        const payload = fresh
-          .map(taxIdOf)
-          .filter((id) => !seen.has(id) && seen.add(id))
-          .map((id) => (id === taxId ? { taxId: id, scope, chapterIds, includeLooseItems } : { taxId: id }))
-        await httpClient.request('PUT', `/budgets/${budgetId}/taxes`, { taxes: payload })
+        await httpClient.request('PUT', `/budgets/${budgetId}/taxes/${taxId}/scope`, { scope, chapterIds, includeLooseItems })
         logger.info(`set_budget_tax_scope OK: budget ${budgetId}, ${scope}`)
         return textResult({ aplicado: true, impuesto: tax.name, antes: before, ahora: after, nota: 'Los importes nuevos están en budgetTaxes y finalTotals de get_budget_details.' })
       } catch (err) {

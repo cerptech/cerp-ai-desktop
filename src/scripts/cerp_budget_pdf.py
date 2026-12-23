@@ -93,6 +93,8 @@ PDF_LABELS = {
     'subtotal':           {'es': 'Subtotal', 'en': 'Subtotal'},
     'taxesHeading':       {'es': 'Impuestos', 'en': 'Taxes'},
     'withholdingSuffix':  {'es': ' - Retención', 'en': ' - Withholding'},
+    # Impuesto por capítulos: sin la base, el importe parece mal calculado.
+    'taxBaseOn':          {'es': ' sobre {base}', 'en': ' on {base}'},
     'totalBudget':        {'es': 'Presupuesto total', 'en': 'Total Budget'},
 
     'summaryTitle':      {'es': 'Resumen del Presupuesto', 'en': 'Budget Summary'},
@@ -671,6 +673,7 @@ def compute_taxes(budget, subtotal3):
         else:
             total_taxes += amount
         lines.append({'name': tax.get('name', ''), 'rate': rate, 'withholding': withholding,
+                      'base': subtotal3 * tax_base_share(tax, budget) if tax.get('scope') == 'chapters' else None,
                       'amount': -amount if withholding else amount})
     return lines, total_taxes, total_withholding
 
@@ -795,6 +798,7 @@ def compute_document_amounts(tree, items_by_id, budget, unit_decimals, absorptio
         else:
             total_taxes += amount
         tax_lines.append({'name': tax.get('name', ''), 'rate': rate, 'withholding': withholding,
+                          'base': base_units / 100 if tax.get('scope') == 'chapters' else None,
                           'amount': (-amount if withholding else amount) / 100})
 
     return {
@@ -1450,7 +1454,7 @@ class BudgetPDFGen:
         # retenciones y el Total a cobrar, si hay. El último total es el destacado.
         sales = [t for t in self.tax_lines if not t['withholding']]
         withh = [t for t in self.tax_lines if t['withholding']]
-        label_of = lambda t: f"{t['name']} ({t['rate']:g}%)" + (get_label('withholdingSuffix', self.locale) if t['withholding'] else '')
+        label_of = lambda t: f"{t['name']} ({t['rate']:g}%)" + (get_label('withholdingSuffix', self.locale) if t['withholding'] else '') + (get_label('taxBaseOn', self.locale).format(base=fmt_money(t['base'], self.sym)) if t.get('base') is not None else '')
 
         rows = []
         if not self.absorbed:
