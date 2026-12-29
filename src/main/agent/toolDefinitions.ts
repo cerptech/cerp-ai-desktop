@@ -284,7 +284,9 @@ export const toolSchemas: Record<string, ToolDef> = {
     endpoint: '/construction-orders/:orderId',
   },
   create_construction_order: {
-    description: 'Crea una nueva orden de construccion dentro de una obra.',
+    description:
+      'Crea una nueva orden de construccion dentro de una obra. ' +
+      'Si responde ITEM_REQUIRED, esa obra se gestiona por partidas y una orden no se crea suelta: no reintentar; explicarle al usuario que la partida se agrega en CERP, desde la obra.',
     schema: z.object({
       name: z.string().describe('Nombre de la orden'),
       constructionSiteId: z.string().describe('ID de la obra'),
@@ -297,7 +299,10 @@ export const toolSchemas: Record<string, ToolDef> = {
     endpoint: '/construction-orders',
   },
   update_construction_order: {
-    description: 'Actualiza una orden de construccion.',
+    description:
+      'Actualiza una orden de construccion. ' +
+      'En una obra que se gestiona por partidas no sirve para cambiar cantidades ni para cancelar o reabrir la orden: lo contratado cambia en CERP con una orden de cambio y lo ejecutado sale de los partes de produccion confirmados. ' +
+      'Si responde SCOPE_LOCKED_BY_CONTRACT, es ese caso: no reintentar y explicarle al usuario que el cambio se hace en CERP, desde la obra.',
     schema: z.object({
       orderId: z.string().describe('ID de la orden'),
       name: z.string().optional(),
@@ -646,7 +651,8 @@ export const toolSchemas: Record<string, ToolDef> = {
     description:
       'Aprueba un presupuesto y lo convierte en proyecto: crea obra, almacen, tareas y ordenes automaticamente. ' +
       'CERP exige definir en el mismo paso como se mide el coste real (costProfile) y como se factura la obra (incomeConfig): ' +
-      'sin ellos responde 400 CONVERSION_CONFIG_REQUIRED con `missing`. NUNCA los elijas por el usuario: preguntale ambos antes.',
+      'sin ellos responde 400 CONVERSION_CONFIG_REQUIRED con `missing`. NUNCA los elijas por el usuario: preguntale ambos antes. ' +
+      'Si responde 409 BUDGET_NOT_SENT, el presupuesto sigue en borrador y en esa empresa solo se aprueba uno enviado: no reintentar; pedirle al usuario que lo marque como enviado en CERP y aprobarlo cuando confirme que ya lo hizo.',
     schema: z.object({
       budgetId: z.string().describe('ID del presupuesto'),
       costProfile: z
@@ -1288,13 +1294,17 @@ export const toolSchemas: Record<string, ToolDef> = {
       '(a un proveedor, solo la mano de obra reportada de SUS recursos y las OC de su encabezado; a un cliente, a precio de venta). ' +
       'Antes: get_work_certification_preview con los mismos parametros, mostrar las lineas y avisos, y crear solo con el OK del usuario. ' +
       'Si responde 409 CERT_PERIOD_OVERLAP, el periodo se pisa con otra certificacion del mismo destinatario: proponer otro periodo, no reintentar igual. ' +
-      'Si responde CERT_LINE_OVER_CONTRACT, alguna linea supera lo contratado: explicar cuales y reintentar con allowOverProgress solo si el usuario lo autoriza expresamente.',
+      'Si responde CERT_LINE_OVER_CONTRACT, alguna linea supera lo contratado: explicar cuales y reintentar con allowOverProgress solo si el usuario lo autoriza expresamente. ' +
+      'EXCEPCION, obras que se gestionan por partidas (el error trae changeOrder: true o pide una orden de cambio): ahi allowOverProgress no vale; no ofrecerlo ni reintentar, la cantidad contratada se amplia en CERP con una orden de cambio. ' +
+      'Otros rechazos de esas obras, que se explican con el mensaje del error y sin reintentar igual: CERT_OVER_EXECUTED (se certifica mas de lo hecho: falta reportar avance), ' +
+      'CERT_ITEM_UNPRICED (hay partidas sin precio), CERT_OPEN_EXISTS (el cliente ya tiene una certificacion sin cerrar en la obra: certificarla o borrarla en CERP antes de crear otra). ' +
+      'CERT_REPORT_IN_PROGRESS y WORK_CERTIFICATION_BUSY son momentaneos: esperar unos segundos y reintentar una vez.',
     schema: z.object({
       ...certificationTargetShape(),
       allowOverProgress: z
         .boolean()
         .optional()
-        .describe('true SOLO si el usuario autorizo expresamente certificar por encima de lo contratado, despues de un error CERT_LINE_OVER_CONTRACT'),
+        .describe('true SOLO si el usuario autorizo expresamente certificar por encima de lo contratado, despues de un error CERT_LINE_OVER_CONTRACT. No vale si el error pide una orden de cambio'),
     }),
     method: 'POST',
     endpoint: '/work-certifications',
