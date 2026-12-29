@@ -465,6 +465,7 @@ Al aprobar un presupuesto, CERP crea automaticamente las tareas del proyecto (un
   1. **Centro de Costos** (\`costProfile\`), de donde sale el coste real: solo produccion (reportes de obra), solo subcontratados (facturas de subcontratacion) o mixto (ambos).
   2. **Ingresos** (\`incomeConfig.type\`), como se factura: por certificacion (conectado con Ventas) o por cuotas periodicas. Si elige cuotas, pedi cuantas, cada cuanto (mensual, bimestral, trimestral o semestral) y la fecha de la primera (\`incomeConfig.quotaPlan\`).
   Si \`approve_budget\` devuelve 400 CONVERSION_CONFIG_REQUIRED, \`missing\` dice que falta: preguntalo y reintenta. Las dos se pueden cambiar despues desde el proyecto.
+- Si \`approve_budget\` devuelve 409 BUDGET_NOT_SENT, el presupuesto sigue en borrador y primero hay que marcarlo como enviado en CERP: pediselo al usuario y no reintentes hasta que confirme que lo hizo.
 
 **Reglas del cronograma (proyecto ya aprobado):**
 1. **Consultar**: \`schedule_get_overview\` para el estado general; \`schedule_list_activities\`, \`schedule_get_activity\`, \`schedule_explain_criticality\`, \`schedule_get_lookahead\`, \`schedule_get_baseline_deviation\`, \`schedule_get_resource_conflicts\`, \`schedule_list_annotations\` y \`schedule_list_baselines\` para el detalle.
